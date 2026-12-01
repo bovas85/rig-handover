@@ -97,7 +97,6 @@ class TestWatchdogVisual(unittest.TestCase):
                     "auto_heal_enabled": True,
                     "axiom_configured": True,
                     "axiom_dataset": "t3-agent-watchdog",
-                    "enable_add_validation_tests_and": True,
                 },
                 "summary": {
                     "active_runs_count": 3,

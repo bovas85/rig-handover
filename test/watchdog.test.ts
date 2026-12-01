@@ -8,9 +8,8 @@ const config = {
   runsDir: 'runs',
 };
 
-describe('watchdog control center routes & feature flag', () => {
-  it('serves watchdog.html when feature flag is enabled', async () => {
-    delete process.env.ENABLE_ADD_VALIDATION_TESTS_AND;
+describe('watchdog control center routes', () => {
+  it('serves watchdog.html', async () => {
     const res = await createApp(config).request('/watchdog');
     expect(res.status).toBe(200);
     const html = await res.text();
@@ -19,25 +18,12 @@ describe('watchdog control center routes & feature flag', () => {
     expect(html).toContain('id="events-container"');
   });
 
-  it('serves watchdog api status when feature flag is enabled', async () => {
-    delete process.env.ENABLE_ADD_VALIDATION_TESTS_AND;
+  it('serves watchdog api status', async () => {
     const res = await createApp(config).request('/watchdog/api/status');
     expect(res.status).toBe(200);
     const data = await res.json();
     expect(data.status).toBe('ok');
-    expect(data.snapshot.config.enable_add_validation_tests_and).toBe(true);
+    expect(data.snapshot.config.auto_heal_enabled).toBe(true);
     expect(Array.isArray(data.snapshot.active_runs)).toBe(true);
-  });
-
-  it('safely falls back with 404 when feature flag is disabled', async () => {
-    process.env.ENABLE_ADD_VALIDATION_TESTS_AND = 'false';
-    const app = createApp(config);
-    const resHtml = await app.request('/watchdog');
-    expect(resHtml.status).toBe(404);
-
-    const resApi = await app.request('/watchdog/api/status');
-    expect(resApi.status).toBe(404);
-
-    delete process.env.ENABLE_ADD_VALIDATION_TESTS_AND;
   });
 });

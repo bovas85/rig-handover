@@ -18,7 +18,6 @@ from tools.watchdog import (
     DEFAULT_CONFIG,
     get_watchdog_config,
     save_watchdog_config,
-    is_feature_flag_enabled,
     classify_root_cause,
     inspect_brain_transcript,
     scan_hung_harness_processes,
@@ -37,18 +36,6 @@ class TestWatchdogConfig(unittest.TestCase):
         self.assertFalse(DEFAULT_CONFIG["auto_interrupt_threads"])
         self.assertEqual(DEFAULT_CONFIG["hung_subshell_threshold_sec"], 20)
         self.assertEqual(DEFAULT_CONFIG["zombie_turn_grace_sec"], 120)
-        self.assertTrue(DEFAULT_CONFIG["enable_add_validation_tests_and"])
-
-    def test_feature_flag_env_toggle(self):
-        with patch.dict(os.environ, {"ENABLE_ADD_VALIDATION_TESTS_AND": "false"}):
-            self.assertFalse(is_feature_flag_enabled())
-            cfg = get_watchdog_config()
-            self.assertFalse(cfg["enable_add_validation_tests_and"])
-
-        with patch.dict(os.environ, {"ENABLE_ADD_VALIDATION_TESTS_AND": "true"}):
-            self.assertTrue(is_feature_flag_enabled())
-            cfg = get_watchdog_config()
-            self.assertTrue(cfg["enable_add_validation_tests_and"])
 
     def test_save_and_get_config(self):
         with tempfile.TemporaryDirectory() as tmpdir:
