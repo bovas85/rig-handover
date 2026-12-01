@@ -39,20 +39,11 @@ DEFAULT_CONFIG = {
     "zombie_turn_grace_sec": 120,      # Increased grace period to avoid premature flags
     "stalled_run_threshold_sec": 1800, # 30 minutes instead of 10 min
     "axiom_dataset": "t3-agent-watchdog",
-    "enable_add_validation_tests_and": True, # Feature flag toggle per Kent S03 Feasibility Protocol
 }
 
 
 def ensure_state_dir():
     WATCHDOG_STATE_DIR.mkdir(parents=True, exist_ok=True)
-
-
-def is_feature_flag_enabled() -> bool:
-    env = load_env()
-    val = env.get("ENABLE_ADD_VALIDATION_TESTS_AND", os.environ.get("ENABLE_ADD_VALIDATION_TESTS_AND"))
-    if val is not None:
-        return str(val).strip().lower() not in ("false", "0", "no", "off")
-    return True
 
 
 def get_watchdog_config() -> Dict[str, Any]:
@@ -68,8 +59,6 @@ def get_watchdog_config() -> Dict[str, Any]:
     # If legacy auto_heal_enabled is False, ensure auto_interrupt_threads is also False
     if not cfg.get("auto_heal_enabled", True):
         cfg["auto_interrupt_threads"] = False
-
-    cfg["enable_add_validation_tests_and"] = is_feature_flag_enabled()
 
     env = load_env()
     if env.get("AXIOM_API_TOKEN"):
@@ -92,7 +81,6 @@ def save_watchdog_config(updates: Dict[str, Any]) -> Dict[str, Any]:
         "zombie_turn_grace_sec",
         "stalled_run_threshold_sec",
         "axiom_dataset",
-        "enable_add_validation_tests_and",
     ]:
         if k in updates and updates[k] is not None:
             cfg[k] = updates[k]
@@ -663,14 +651,13 @@ def get_sessions_snapshot(
     mock_active_runs: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     cfg = get_watchdog_config()
-    flag_enabled = cfg.get("enable_add_validation_tests_and", True)
     now = time.time()
     threads = []
     active_runs = []
     anomalies = []
 
     # If mock_active_runs is explicitly injected in validation test mode
-    if flag_enabled and mock_active_runs is not None:
+    if mock_active_runs is not None:
         active_runs = list(mock_active_runs)
         for r in active_runs:
             if r.get("diagnosis") != "healthy_running":
@@ -709,8 +696,8 @@ def get_sessions_snapshot(
             "is_mock": True,
         }
 
-    brains_dir = (mock_brains_dir if flag_enabled and mock_brains_dir else T3_BRAINS_DIR)
-    db_conn = mock_db_conn if (flag_enabled and mock_db_conn is not None) else None
+    brains_dir = mock_brains_dir if mock_brains_dir else T3_BRAINS_DIR
+    db_conn = mock_db_conn if mock_db_conn is not None else None
 
     if db_conn is not None or T3_STATE_DB.exists():
         try:
@@ -868,7 +855,7 @@ def get_sessions_snapshot(
         except Exception as e:
             return {"error": f"Failed reading statev2.sqlite: {e}"}
 
-    hung_procs = mock_hung_procs if (flag_enabled and mock_hung_procs is not None) else scan_hung_harness_processes()
+    hung_procs = mock_hung_procs if mock_hung_procs is not None else scan_hung_harness_processes()
     for hp in hung_procs:
         if hp.get("elapsed_sec", 0) >= cfg["hung_subshell_threshold_sec"]:
             anomalies.append({
@@ -919,8 +906,7 @@ def run_watchdog_check(
     custom_log_file: Optional[Path] = None,
 ) -> Dict[str, Any]:
     cfg = get_watchdog_config()
-    flag_enabled = cfg.get("enable_add_validation_tests_and", True)
-    snap = mock_snapshot if (flag_enabled and mock_snapshot is not None) else get_sessions_snapshot()
+    snap = mock_snapshot if mock_snapshot is not None else get_sessions_snapshot()
     actions_taken = []
 
     heal_subshells = cfg.get("auto_heal_subshells", True)

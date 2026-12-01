@@ -46,7 +46,7 @@
       "route": "/watchdog",
       "feature": "Watchdog control center HTML",
       "source": "src/app.tsx, mcp-server/static/watchdog.html",
-      "reach": "GET /watchdog (enabled unless ENABLE_ADD_VALIDATION_TESTS_AND is false/0); serves static watchdog control center HTML.",
+      "reach": "GET /watchdog; serves static watchdog control center HTML.",
       "actions": [
         "Inspect session watchdog UI shell"
       ],
@@ -56,7 +56,7 @@
       "route": "/watchdog/api/status",
       "feature": "Watchdog status JSON snapshot",
       "source": "src/app.tsx",
-      "reach": "GET /watchdog/api/status (enabled unless ENABLE_ADD_VALIDATION_TESTS_AND is false/0); returns watchdog snapshot and prevention primitives.",
+      "reach": "GET /watchdog/api/status; returns watchdog snapshot and prevention primitives.",
       "actions": [
         "Inspect active runs, anomalies, and anti-hang primitives"
       ],

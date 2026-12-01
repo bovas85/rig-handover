@@ -14,7 +14,6 @@ or CI verification.
 
 | Flag / Setting | Source / Env Override | Owner | Metric | Removal / Lifecycle Rule |
 | :------------- | :-------------------- | :---- | :----- | :----------------------- |
-| `ENABLE_ADD_VALIDATION_TESTS_AND` | `src/app.tsx`, `mcp-server/tools/watchdog.py` (`ENABLE_ADD_VALIDATION_TESTS_AND`) | `bovas85` | `none` | Temporary rollout gate for `/watchdog`, `/watchdog/api/status`, and watchdog validation tests; remove after 14 days stable on `main` with `pnpm verify` green. |
 | `LANE_MARKER` | `src/lane.ts` (`LANE_MARKER` in `.env`) | `bovas85` | `none` | Permanent per-lane banner toggle; MUST be unset before saving final public preview HTML (ADR 0003). |
 | `LANE_ID` | `src/lane.ts` (`LANE_ID` in `.env`, default `lane-07`) | `bovas85` | `none` | Permanent lane identifier exposed on `/health` and rendered layout. |
 | `rig.json` (`adapter`, `beatEverySeconds`, `runsDir`) | `src/config.ts` ([`rig.json`](../rig.json)) | `bovas85` | `none` | Permanent service config controlling heartbeat cadence and read-only `runs/` directory. |
@@ -22,8 +21,8 @@ or CI verification.
 
 ## Cleanup Protocol
 
-When a temporary rollout flag (such as `ENABLE_ADD_VALIDATION_TESTS_AND`) meets
-its removal condition, file a `chore(cleanup):` issue using
+When a temporary rollout flag meets its removal condition, file a
+`chore(cleanup):` issue using
 [`.github/ISSUE_TEMPLATE/cleanup.yml`](../.github/ISSUE_TEMPLATE/cleanup.yml)
 with **Ready when** and **How to verify** sections so local T3/Antigravity
 scheduled maintenance can remove the flag and fallback branch cleanly.
