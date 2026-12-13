@@ -1,0 +1,13 @@
+{
+  "LANGSMITH_API_KEY": [
+    "eu.api.smith.langchain.com",
+    "api.smith.langchain.com"
+  ],
+  "AXIOM_API_TOKEN": [
+    "api.axiom.co"
+  ],
+  "GITHUB_TOKEN": [
+    "api.github.com",
+    "uploads.github.com"
+  ]
+}
