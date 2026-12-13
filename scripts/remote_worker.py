@@ -30,6 +30,11 @@ import time
 import urllib.error
 import urllib.request
 
+try:
+    import http_guard
+except ImportError:
+    from scripts import http_guard
+
 
 def run_python_mode(payload):
     code = payload.get("code", "")
@@ -73,10 +78,54 @@ def run_shell_mode(payload):
     }
 
 
-def run_http_mode(payload):
+def _active_mask_secrets(payload):
+    mask_map = {}
+    hosts_override = payload.get("hosts")
+    if isinstance(hosts_override, dict):
+        host_keys = set(hosts_override.keys())
+    else:
+        host_keys = set(http_guard.load_hosts(payload.get("hosts_path")).keys())
+    for name in host_keys:
+        env_val = os.environ.get(name, "")
+        if len(env_val) >= 4:
+            mask_map[name] = env_val
+    payload_secrets = payload.get("secrets")
+    if isinstance(payload_secrets, dict):
+        for k, v in payload_secrets.items():
+            if isinstance(v, str) and v:
+                mask_map[str(k)] = v
+    return mask_map
+
+
+def _resolve_guard_options(payload):
+    hosts_override = payload.get("hosts")
+    if isinstance(hosts_override, dict):
+        hosts_map = hosts_override
+    elif payload.get("hosts_path"):
+        hosts_map = http_guard.load_hosts(payload["hosts_path"])
+    else:
+        hosts_map = None
+
+    redirect_mode = str(payload.get("redirect", "")).strip().lower()
+    allow_redirects = (
+        False
+        if redirect_mode == "manual"
+        else bool(payload.get("allow_redirects", False))
+    )
+    secrets = payload.get("secrets") if isinstance(payload.get("secrets"), dict) else None
+    return {
+        "hosts_map": hosts_map,
+        "secrets": secrets,
+        "secret_names": payload.get("secret_names"),
+        "allowed_hosts": payload.get("allowed_hosts"),
+        "allow_redirects": allow_redirects,
+    }
+
+
+def http_probe(payload):
     url = payload["url"]
     method = payload.get("method", "GET").upper()
-    headers = payload.get("headers", {})
+    headers = dict(payload.get("headers") or {})
     if "User-Agent" not in headers:
         headers["User-Agent"] = "GitHubRemoteWorker/1.0"
 
@@ -85,14 +134,20 @@ def run_http_mode(payload):
     if body is not None:
         if isinstance(body, (dict, list)):
             data_bytes = json.dumps(body).encode("utf-8")
-            if "Content-Type" not in headers:
+            if not any(k.lower() == "content-type" for k in headers):
                 headers["Content-Type"] = "application/json"
         elif isinstance(body, str):
             data_bytes = body.encode("utf-8")
 
+    guard_opts = _resolve_guard_options(payload)
+    mask_map = _active_mask_secrets(payload)
     req = urllib.request.Request(url, data=data_bytes, headers=headers, method=method)
     try:
-        with urllib.request.urlopen(req, timeout=payload.get("timeout", 60)) as resp:
+        with http_guard.safe_urlopen(
+            req,
+            timeout=payload.get("timeout", 60),
+            **guard_opts,
+        ) as resp:
             raw = resp.read().decode("utf-8", errors="replace")
             resp_headers = dict(resp.getheaders())
             parsed = None
@@ -102,20 +157,55 @@ def run_http_mode(payload):
                 pass
             return {
                 "status": resp.status,
-                "url": resp.geturl(),
-                "headers": resp_headers,
-                "body": parsed if parsed is not None else raw,
+                "url": http_guard.mask_secrets(resp.geturl(), mask_map),
+                "headers": http_guard.mask_secrets(resp_headers, mask_map),
+                "body": http_guard.mask_secrets(
+                    parsed if parsed is not None else raw,
+                    mask_map,
+                ),
             }
-    except urllib.error.HTTPError as e:
-        err_body = e.read().decode("utf-8", errors="replace")
+    except http_guard.RedirectBlockedError as e:
+        try:
+            err_body = e.read().decode("utf-8", errors="replace")
+        finally:
+            e.close()
         return {
             "status": e.code,
-            "error": str(e),
-            "body": err_body,
+            "url": http_guard.mask_secrets(e.url, mask_map),
+            "location": e.headers.get("Location") if e.headers else None,
+            "redirect_blocked": True,
+            "error": http_guard.mask_secrets(str(e), mask_map),
+            "body": http_guard.mask_secrets(err_body, mask_map),
+        }
+    except urllib.error.HTTPError as e:
+        try:
+            err_body = e.read().decode("utf-8", errors="replace")
+        finally:
+            e.close()
+        return {
+            "status": e.code,
+            "error": http_guard.mask_secrets(str(e), mask_map),
+            "body": http_guard.mask_secrets(err_body, mask_map),
         }
 
 
-def call_mcp_tool(url, headers, name, arguments, call_id):
+def run_http_mode(payload):
+    return http_probe(payload)
+
+
+def call_mcp_tool(
+    url,
+    headers,
+    name,
+    arguments,
+    call_id,
+    *,
+    hosts_map=None,
+    secrets=None,
+    secret_names=None,
+    allowed_hosts=None,
+    allow_redirects=False,
+):
     req_headers = {
         "Content-Type": "application/json",
         "Accept": "application/json, text/event-stream",
@@ -135,7 +225,15 @@ def call_mcp_tool(url, headers, name, arguments, call_id):
     }).encode("utf-8")
 
     req = urllib.request.Request(url, data=body, headers=req_headers, method="POST")
-    with urllib.request.urlopen(req, timeout=60) as resp:
+    with http_guard.safe_urlopen(
+        req,
+        timeout=60,
+        hosts_map=hosts_map,
+        secrets=secrets,
+        secret_names=secret_names,
+        allowed_hosts=allowed_hosts,
+        allow_redirects=allow_redirects,
+    ) as resp:
         raw = resp.read().decode("utf-8")
 
     data = None
@@ -154,6 +252,11 @@ def run_mcp_sequence_mode(payload):
     calls = payload.get("calls", [])
     results = []
     last_step = None
+    has_guard_overrides = any(
+        k in payload
+        for k in ("hosts", "hosts_path", "secrets", "secret_names", "allowed_hosts", "allow_redirects", "redirect")
+    )
+    guard_opts = _resolve_guard_options(payload) if has_guard_overrides else {}
 
     for idx, c in enumerate(calls, start=1):
         name = c["name"]
@@ -161,7 +264,10 @@ def run_mcp_sequence_mode(payload):
         if c.get("inject_step", True) and last_step and "step" not in args:
             args["step"] = last_step
 
-        resp = call_mcp_tool(url, headers, name, args, idx)
+        if guard_opts:
+            resp = call_mcp_tool(url, headers, name, args, idx, **guard_opts)
+        else:
+            resp = call_mcp_tool(url, headers, name, args, idx)
         res_obj = resp.get("result", {})
         step = res_obj.get("step") or res_obj.get("token") or res_obj.get("stepToken")
 
@@ -219,6 +325,7 @@ def main():
 
     mode = payload.get("mode", "python")
     start_ts = time.time()
+    mask_map = _active_mask_secrets(payload)
 
     try:
         if mode == "python":
@@ -236,14 +343,14 @@ def main():
     except Exception as e:
         res = None
         status = "error"
-        error = str(e)
+        error = http_guard.mask_secrets(str(e), mask_map)
 
     envelope = {
         "status": status,
         "mode": mode,
         "duration_ms": round((time.time() - start_ts) * 1000, 2),
         "error": error,
-        "output": res,
+        "output": http_guard.mask_secrets(res, mask_map),
     }
 
     with open("worker_output.json", "w", encoding="utf-8") as f:

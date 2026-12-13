@@ -30,6 +30,7 @@ list in the same PR.
 
 - **Roots:** `mcp-server/config.py`, `mcp-server/tools/watchdog.py`,
   `mcp-server/static/watchdog.html`, `scripts/remote_worker.py`,
+  `scripts/http_guard.py`, `hosts.json`, `why/remote-worker-and-secrets.md`,
   `.github/workflows/remote-worker.yml`, `src/app.tsx` (`/watchdog`,
   `/watchdog/api/status`)
 - **Role:** Detects stuck sessions and subshell traps, provides MCP tool
